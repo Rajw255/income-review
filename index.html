@@ -334,6 +334,13 @@
   .gap{font-weight:600;font-size:11.5px}
   .gap.good{color:var(--green)} .gap.low{color:#a32626}
   .ins-note{font-size:11px;color:var(--muted);margin:6px 0 0;line-height:1.5}
+  .rm-btn{border:1px solid var(--b200);background:var(--b50);color:var(--b700);border-radius:999px;padding:2px 9px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .rm-btn:hover{background:var(--b100)}
+  body.partner-mode .rm-col{display:none!important}
+  body.pdf-capture .rm-col{display:none!important}
+  .rm-item{border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:8px}
+  .rm-meta{font-size:11.5px;color:var(--muted);margin-bottom:4px}
+  .rm-text{font-size:13px;color:var(--text);white-space:pre-wrap;line-height:1.5}
   .empty{padding:28px;text-align:center;color:var(--muted);font-size:12px}
   .ins .charts{margin-top:14px}
   .method-tabs{display:flex;background:var(--b50);border:1px solid var(--b100);border-radius:999px;padding:3px;margin:2px 0 8px}
@@ -769,13 +776,21 @@
   </div>
 </div>
 
+<div class="modal-bg" id="rmModal" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
+  <div class="modal">
+    <header><h3 id="rmTitle">Planning remarks</h3><p>Remarks the RM logged when submitting the plan.</p></header>
+    <div class="body" id="rmBody"></div>
+    <footer><button class="btn btn-primary" id="rmClose" type="button">Close</button></footer>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 /* ================== CONFIG ==================
    The Google Sheet link is set in config.js (window.SHEETS_ENDPOINT).
    When this page is served from Apps Script itself, no link is needed. */
-const MIN_BACKEND = '2026.11.06-z';   // Code.gs version this page needs
+const MIN_BACKEND = '2026.12.02-a';   // Code.gs version this page needs
 const SHEETS_ENDPOINT = String(window.SHEETS_ENDPOINT || '').trim();
 /* Authentication hook for later: return a sign-in token (e.g. a Google ID token)
    and the backend can verify it. Returning null means "no login" — today's behaviour. */
@@ -2007,6 +2022,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (c > 0) return achCell(a, c);
     const d = a - c; return `<td><span class="gap ${d >= 0 ? 'good' : 'low'}">${d >= 0 ? '+' : '−'}${inr(Math.abs(d))}</span></td>`;
   }
+  function remarksFor(r){
+    const inRow = s => view === 'q' ? fyQuarter(s.month).key === r.key : s.month === r.key;
+    const src = DATA.agg ? DATA.agg.flatMap(p => (p.subsAll || p.subs).map(s => ({ ...s, _partner: p.email }))) : (DATA.all || []);
+    return src.filter(s => inRow(s) && String(s.remarks || '').trim()).sort((a, b) => (b.entry || '').localeCompare(a.entry || ''));
+  }
+  function remarkCell(r){
+    const n = remarksFor(r).length;
+    return `<td class="gs rm-col">${n ? `<button type="button" class="rm-btn" data-key="${esc(r.key)}" title="View planning remarks">💬 ${n}</button>` : '<span class="dim">—</span>'}</td>`;
+  }
+  function showRemarks(key){
+    const r = periods().find(x => x.key === key); if (!r) return;
+    const list = remarksFor(r);
+    $('rmTitle').textContent = `Planning remarks · ${r.label}`;
+    $('rmBody').innerHTML = list.map(s => `<div class="rm-item">
+        <div class="rm-meta">${DATA.agg ? `<b>${esc(s._partner)}</b> · ` : ''}${esc(fmtEntry(s.entry))} · by ${esc(s.submittedBy || s.rmEmail || '—')}${view === 'q' ? ` · plan for ${esc(monthShort(s.month))}` : ''}</div>
+        <div class="rm-text">${esc(s.remarks)}</div></div>`).join('') || '<p class="dim">No remarks for this period.</p>';
+    $('rmModal').classList.add('open');
+  }
   function renderTable(){
     const rows = periods();
     const nMiss = rows.filter(r => r.missing).length, nRec = rows.length - nMiss;
@@ -2018,13 +2051,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (r.missing) return `<tr>
         <td class="yr">${esc(r.label)}<small>${r.key === istMonthValue() ? 'Not recorded yet' : 'Sales data missing'}</small></td>
         <td class="gs dim">${fmtCount(c.newClients)}</td>${nr}<td class="gs dim">${inr(c.sipBook)}</td>${nr}<td class="gs dim">${signedInr(c.netSales)}</td>${nr}
-        <td class="gs dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>`;
+        <td class="gs dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td>${remarkCell(r)}</tr>`;
       return `<tr>
         <td class="yr">${esc(r.label)}${r.span ? `<small>${esc(r.span)}${r.recorded < 3 ? ` · ${r.recorded} of 3 months` : ''}</small>` : ''}</td>
         <td class="gs dim">${c ? fmtCount(c.newClients) : '—'}</td><td class="strong">${fmtCount(a.newClients)}</td>${achCell(a.newClients, c ? c.newClients : null)}
         <td class="gs dim">${c && c.sipBook != null ? inr(c.sipBook) : '—'}</td><td class="strong">${inr(a.sipBook)}</td>${achCell(a.sipBook, c ? c.sipBook : null)}
         <td class="gs dim">${c ? signedInr(c.netSales) : '—'}</td><td class="strong">${signedInr(a.netSales)}</td>${gapCell(a.netSales, c ? c.netSales : null)}
-        <td class="gs">${xs(a.life, a.lifeP)}</td><td>${xs(a.health, a.healthP)}</td><td>${xs(a.pms, a.pmsA)}</td><td>${fmtCount(a.demat)}</td>
+        <td class="gs">${xs(a.life, a.lifeP)}</td><td>${xs(a.health, a.healthP)}</td><td>${xs(a.pms, a.pmsA)}</td><td>${fmtCount(a.demat)}</td>${remarkCell(r)}
       </tr>`; }).join('');
 
     // Footer: financial year to date
@@ -2041,13 +2074,13 @@ document.addEventListener('DOMContentLoaded', () => {
         <td class="gs">${withCom.length ? fmtCount(newC) : '—'}</td><td>${fmtCount(tA('newClients'))}</td>${achCell(newA, withCom.length ? newC : null)}
         <td class="gs">${last.com && last.com.sipBook != null ? inr(last.com.sipBook) : '—'}</td><td>${inr(last.act.sipBook)}</td>${achCell(last.act.sipBook, last.com ? last.com.sipBook : null)}
         <td class="gs">${withCom.length ? signedInr(netC) : '—'}</td><td>${signedInr(tA('netSales'))}</td>${gapCell(netA, withCom.length ? netC : null)}
-        <td class="gs">${fmtCount(tA('life'))}</td><td>${fmtCount(tA('health'))}</td><td>${fmtCount(tA('pms'))}</td><td>${fmtCount(tA('demat'))}</td>
+        <td class="gs">${fmtCount(tA('life'))}</td><td>${fmtCount(tA('health'))}</td><td>${fmtCount(tA('pms'))}</td><td>${fmtCount(tA('demat'))}</td><td class="gs rm-col"></td>
       </tr></tfoot>`;
     $('insTable').innerHTML = `<thead>
         <tr><th rowspan="2" class="lead l">${view === 'q' ? 'Quarter' : 'Month'}</th>
           <th colspan="3" class="grp gs"><span>New clients</span></th><th colspan="3" class="grp gs"><span>SIP book (monthly)</span></th>
           <th colspan="3" class="grp gs"><span>MF net sales</span></th><th colspan="4" class="grp gs"><span>Cross-sell (count · amount)</span></th>
-</tr>
+          <th rowspan="2" class="gs rm-col">Remarks</th></tr>
         <tr><th class="gs">Target</th><th>Actual</th><th>% of target</th><th class="gs">Target</th><th>Actual</th><th>% of target</th>
           <th class="gs">Target</th><th>Actual</th><th>% of target</th><th class="gs">Life</th><th>Health</th><th>PMS</th><th>Demat</th></tr>
       </thead><tbody>${body}</tbody>${foot}`;
@@ -2191,8 +2224,9 @@ document.addEventListener('DOMContentLoaded', () => {
       month: normMonth(kind === 's' ? r.targetMonth : r.salesMonth), entry: String(r.entryDate || '') })).filter(r => r.month));
     return { partners: (j.partners || []).map(p => {
       const who = people[p.rm] || {};
+      const all = (p.subs || []).map(r => ({ ...r, month: normMonth(r.targetMonth), entry: String(r.entryDate || '') })).filter(r => r.month);
       return { email: p.email, rm: p.rm, rmName: who.name || p.rm, branch: who.branch || NONE_B, cluster: who.cluster || NONE_C,
-               subs: norm(p.subs, 's'), sales: norm(p.sales, 'a') };
+               subs: norm(p.subs, 's'), subsAll: all, sales: norm(p.sales, 'a') };
     }), roster: (j.roster || []).filter(r => !/^admin$/i.test(String(r.title || '').trim())) };
   }
   const inScope = () => TEAM.partners.filter(p => (!tf.cluster || p.cluster === tf.cluster) && (!tf.branch || p.branch === tf.branch) && (!tf.rm || p.rm === tf.rm));
@@ -2261,7 +2295,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tf.partner){
       const p = list.find(x => x.email === tf.partner);
       partner = p.email;
-      DATA = { subs: p.subs, sales: p.sales, all: p.subs, canEdit: p.rm === me(), owner: p.rm, agg: null };
+      DATA = { subs: p.subs, sales: p.sales, all: p.subsAll || p.subs, canEdit: p.rm === me(), owner: p.rm, agg: null };
     } else {
       partner = '';
       DATA = { subs: [], sales: [], all: [], canEdit: false, owner: '', agg: list };
@@ -2358,6 +2392,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('app:login', () => { if (!$('insightsView').hidden) loadInsights(true); });
     $('salesSkip').addEventListener('click', showResults);
     $('insPdf').addEventListener('click', downloadReviewPdf);
+    $('insTable').addEventListener('click', e => { const b = e.target.closest('.rm-btn'); if (b) showRemarks(b.dataset.key); });
+    $('rmClose').addEventListener('click', () => $('rmModal').classList.remove('open'));
+    $('rmModal').addEventListener('click', e => { if (e.target === $('rmModal')) $('rmModal').classList.remove('open'); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') $('rmModal').classList.remove('open'); });
     $('insView').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       view = b.dataset.v; [...$('insView').children].forEach(x => x.classList.toggle('on', x === b));
