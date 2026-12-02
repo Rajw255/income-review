@@ -723,7 +723,7 @@
       </div>
       <div class="entry-foot">
         <span class="edit-note" id="salesEditNote"></span>
-        <div class="btns"><button class="btn btn-plain" id="salesSkip" type="button">View review without saving</button><button class="btn btn-primary" id="salesSubmit" type="button">Save actuals</button></div>
+        <div class="btns"><button class="btn btn-primary" id="salesSubmit" type="button">Save actuals</button></div>
       </div>
     </section>
 
@@ -2390,7 +2390,6 @@ document.addEventListener('DOMContentLoaded', () => {
     $('sMonth').addEventListener('change', prefillSales);
     $('salesSubmit').addEventListener('click', submitSales);
     document.addEventListener('app:login', () => { if (!$('insightsView').hidden) loadInsights(true); });
-    $('salesSkip').addEventListener('click', showResults);
     $('insPdf').addEventListener('click', downloadReviewPdf);
     $('insTable').addEventListener('click', e => { const b = e.target.closest('.rm-btn'); if (b) showRemarks(b.dataset.key); });
     $('rmClose').addEventListener('click', () => $('rmModal').classList.remove('open'));
