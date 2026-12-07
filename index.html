@@ -790,7 +790,7 @@
 /* ================== CONFIG ==================
    The Google Sheet link is set in config.js (window.SHEETS_ENDPOINT).
    When this page is served from Apps Script itself, no link is needed. */
-const MIN_BACKEND = '2026.12.02-a';   // Code.gs version this page needs
+const MIN_BACKEND = '2026.12.07-b';   // Code.gs version this page needs
 const SHEETS_ENDPOINT = String(window.SHEETS_ENDPOINT || '').trim();
 /* Authentication hook for later: return a sign-in token (e.g. a Google ID token)
    and the backend can verify it. Returning null means "no login" — today's behaviour. */
@@ -1866,7 +1866,7 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ---------- 1. partner picker (only partners this person may view) ---------- */
   function renderHead(){
     if (DATA.agg){
-      const n = DATA.agg.length, withAct = DATA.agg.filter(p => p.sales.length).length, own = DATA.agg.some(p => p.rm === me());
+      const n = DATA.agg.length, withAct = DATA.agg.filter(p => p.sales.length).length, own = DATA.agg.some(p => p.canEdit);
       $('insPartner').textContent = selectionLabel();
       $('insPartnerSub').textContent = `${n} partner${n === 1 ? '' : 's'} · ${withAct} with actuals`;
       const w = $('insWarn'); w.hidden = false;
@@ -2226,6 +2226,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const who = people[p.rm] || {};
       const all = (p.subs || []).map(r => ({ ...r, month: normMonth(r.targetMonth), entry: String(r.entryDate || '') })).filter(r => r.month);
       return { email: p.email, rm: p.rm, rmName: who.name || p.rm, branch: who.branch || NONE_B, cluster: who.cluster || NONE_C,
+               canEdit: p.canEdit === undefined ? p.rm === me() : !!p.canEdit,
                subs: norm(p.subs, 's'), subsAll: all, sales: norm(p.sales, 'a') };
     }), roster: (j.roster || []).filter(r => !/^admin$/i.test(String(r.title || '').trim())) };
   }
@@ -2249,7 +2250,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('tfRm').closest('label').hidden = isRm;
     const list = inScope();
     if (tf.partner && !list.some(p => p.email === tf.partner)) tf.partner = '';
-    opts('tfPartner', list.map(p => [p.email, `${p.email}  ·  ${p.rm === me() ? 'yours' : 'view only'}`]), tf.partner, `All partners (${list.length})`);
+    opts('tfPartner', list.map(p => [p.email, `${p.email}  ·  ${p.canEdit ? 'yours' : 'view only'}`]), tf.partner, `All partners (${list.length})`);
   }
   // Each filter keeps its full option list; typing in its search box narrows what's shown
   const FULL = {};
@@ -2295,7 +2296,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tf.partner){
       const p = list.find(x => x.email === tf.partner);
       partner = p.email;
-      DATA = { subs: p.subs, sales: p.sales, all: p.subsAll || p.subs, canEdit: p.rm === me(), owner: p.rm, agg: null };
+      DATA = { subs: p.subs, sales: p.sales, all: p.subsAll || p.subs, canEdit: p.canEdit, owner: p.rm, agg: null };
     } else {
       partner = '';
       DATA = { subs: [], sales: [], all: [], canEdit: false, owner: '', agg: list };
