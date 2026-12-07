@@ -843,7 +843,7 @@
 /* ================== CONFIG ==================
    The Google Sheet link is set in config.js (window.SHEETS_ENDPOINT).
    When this page is served from Apps Script itself, no link is needed. */
-const MIN_BACKEND = '2026.12.07-d';   // Code.gs version this page needs
+const MIN_BACKEND = '2026.12.07-e';   // Code.gs version this page needs
 const SHEETS_ENDPOINT = String(window.SHEETS_ENDPOINT || '').trim();
 /* Authentication hook for later: return a sign-in token (e.g. a Google ID token)
    and the backend can verify it. Returning null means "no login" — today's behaviour. */
@@ -1310,7 +1310,7 @@ async function checkConnection(){
     if (j && j.ok){
       window.__backendVersion = String(j.backend || '');
       // Don't rely on the version label alone: ask the backend to do a partner lookup and see how it answers.
-      const probe = await probeBackend();
+      const probe = window.__backendVersion >= '2026.12' ? 'ok' : await probeBackend();
       window.__backendOutdated = probe === 'old';
       if (window.__backendOutdated){
         setConn('bad', 'Backend outdated');
@@ -1371,6 +1371,7 @@ async function confirmSubmit(){
     $('modalReview').hidden = true; $('modalDone').hidden = false;
     $('submitStatus').textContent = `Submitted · Ref ${res.id} · ${lastSubmission.time}`; $('submitStatus').className = 'status ok';
     if (res.note){ toast(res.note); $('doneTime').textContent += ' · ' + res.note; }
+    document.dispatchEvent(new CustomEvent('app:saved'));
     setConn('ok', 'Sheet connected');
     markDirty();
   } catch(e){
@@ -1732,7 +1733,7 @@ document.addEventListener('DOMContentLoaded', () => {
     })();
   }
   function signOut(){
-    try { sessionStorage.removeItem(PSTORE); } catch(_){}
+    try { sessionStorage.removeItem(PSTORE); sessionStorage.removeItem('teamCache'); } catch(_){}
     try { google.accounts.id.disableAutoSelect(); } catch(_){}
     clear(); window.APP_USER = null;
     location.reload();
@@ -1979,6 +1980,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await loadPartner(partner);
       DATA.agg = null;
       if (TEAM){ const p = TEAM.partners.find(x => x.email === partner); if (p){ p.sales = DATA.sales; p.subs = DATA.subs; } }
+      dropTeamCache();
       renderHead(); prefillSales();
       showResults(false);
     } catch(e){ toast('Couldn\'t save: ' + e.message, true); }
@@ -2394,17 +2396,45 @@ document.addEventListener('DOMContentLoaded', () => {
     return ok => { clearInterval(iv); if (ok){ draw(100); try { localStorage.setItem('teamLoadMs', String(Date.now() - t0)); } catch(e){} }
       els.forEach(el => { el.className = 'team-note'; el.textContent = ''; el.hidden = true; }); };
   }
-  async function loadInsights(force){
-    if (TEAM && !force){ fillFilters(); applySelection(); return; }
-    const done = loadProgress(['teamNote', 'actNote']);
-    try{
+  // Speed: one shared request (prefetched right after sign-in), and the last result is kept for this browser tab
+  // so Insights opens instantly and refreshes quietly in the background.
+  const TCACHE = 'teamCache';
+  let teamReq = null, teamPre = null;
+  function fetchTeam(){
+    if (teamReq) return teamReq;
+    teamReq = (async () => {
       let j, legacy = false;
       try { j = await api('team', {}); }
       catch(e){
         if (!/valid partner email/i.test(e.message)) throw e;
         j = await legacyTeam(); legacy = true;            // older Apps Script: build the list partner by partner
       }
-      TEAM = prepTeam(j); done(true);
+      if (!legacy) try { sessionStorage.setItem(TCACHE, JSON.stringify({ who: me(), t: Date.now(), j })); } catch(e){}
+      return { j, legacy };
+    })().finally(() => { teamReq = null; });
+    return teamReq;
+  }
+  function cachedTeam(){
+    try { const c = JSON.parse(sessionStorage.getItem(TCACHE) || 'null');
+      if (c && c.who === me() && Date.now() - c.t < 12 * 3600e3) return { j: c.j, legacy: false, cached: true }; } catch(e){}
+    return null;
+  }
+  function dropTeamCache(){ teamPre = null; try { sessionStorage.removeItem(TCACHE); } catch(e){} }
+  function prefetchTeam(){
+    if (!window.APP_USER || TEAM || teamReq) return;
+    fetchTeam().then(r => { if (!TEAM) teamPre = r; }).catch(() => {});
+  }
+  async function loadInsights(force, quiet){
+    if (TEAM && !force){ fillFilters(); applySelection(); return; }
+    let r = !force && (teamPre || cachedTeam());
+    teamPre = null;
+    const done = r || quiet ? () => {} : loadProgress(['teamNote', 'actNote']);
+    try{
+      if (!r) r = await fetchTeam();
+      else if (r.cached) setTimeout(() => loadInsights(true, true), 0);   // show saved copy now, refresh in the background
+      const { j, legacy } = r;
+      if (quiet && TEAM && JSON.stringify(j) === JSON.stringify(TEAM.raw)) return;   // nothing changed
+      TEAM = prepTeam(j); TEAM.raw = j; done(true);
       $('teamNote').hidden = !legacy;
       // Diagnostics: say clearly why some clusters/branches might be missing
       if (!legacy){
@@ -2426,7 +2456,9 @@ document.addEventListener('DOMContentLoaded', () => {
         $('teamNote').textContent = 'Showing your partners. Branch and Cluster grouping will appear once the latest Code.gs (' + MIN_BACKEND + ') is deployed.'; }
       if (TEAM.partners.length === 1) tf.partner = TEAM.partners[0].email;   // only one partner: open it directly
       fillFilters(); applySelection();
+      if (quiet && !$('activityView').hidden) renderActivity();
     } catch(e){
+      if (quiet) return;
       done(false); $('insBody').hidden = true; $('teamNote').hidden = false;
       $('teamNote').textContent = 'Couldn\'t load partners: ' + e.message;
       liveVersion().then(v => { if (v && v < MIN_BACKEND) $('teamNote').textContent += ` (live Apps Script version: ${v}; this page needs ${MIN_BACKEND}. Paste the latest Code.gs and deploy a New version on both deployments.)`; });
@@ -2602,7 +2634,8 @@ ${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
     });
     $('sMonth').addEventListener('change', prefillSales);
     $('salesSubmit').addEventListener('click', submitSales);
-    document.addEventListener('app:login', () => { if (!$('insightsView').hidden) loadInsights(true); });
+    document.addEventListener('app:login', () => { if (!$('insightsView').hidden) loadInsights(true); else prefetchTeam(); });
+    document.addEventListener('app:saved', () => { dropTeamCache(); TEAM = null; });
     $('insPdf').addEventListener('click', downloadReviewPdf);
     $('insTable').addEventListener('click', e => { const b = e.target.closest('.rm-btn'); if (b) showRemarks(b.dataset.key); });
     $('rmClose').addEventListener('click', () => $('rmModal').classList.remove('open'));
