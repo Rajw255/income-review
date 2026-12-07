@@ -2544,9 +2544,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (n.lv < 3 && m === cur && !(x.p + x.a)) return '<td class="mo"><span class="p">0 | 0</span></td>';
         return `<td class="mo"><span class="${x.p + x.a ? '' : (m === cur ? 'p' : 'z')}">${x.p} | ${x.a}</span></td>`; }).join('');
       const rmsCell = n.lv < 2 ? `${n.active.size} <small>of ${n.rms.size}</small>` : n.lv === 2 ? (n.active.size ? 'Yes' : 'No') : '';
-      const badge = `<span class="lvb">${['Cluster', 'Branch', 'RM', 'Partner'][n.lv]}</span>`;
       const ctx = n.lv && n.lv < 3 && n.parent ? `<span class="lvl">in ${esc(n.parent)}</span>` : '';
-      let html = `<tr class="lv${n.lv}${tg}${open && kids ? ' open' : ''}" data-k="${esc(n.key)}"><td class="name">${car}${badge}${esc(n.label)}${ctx}${sub} ${status(n)}</td>
+      let html = `<tr class="lv${n.lv}${tg}${open && kids ? ' open' : ''}" data-k="${esc(n.key)}"><td class="name">${car}${esc(n.label)}${ctx}${sub} ${status(n)}</td>
         <td>${rmsCell}</td><td>${n.lv < 3 ? fmtCount(n.partners) : ''}</td>
 ${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
       if (kids && open) html += actSorted(n).map(row).join('');
