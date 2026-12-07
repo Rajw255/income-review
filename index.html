@@ -309,7 +309,9 @@
   .summary-card li{font-size:13px;line-height:1.55;color:#22344f;margin:2px 0}
   .summary-card .focus{margin-top:6px;font-size:12.5px;color:var(--b800);background:var(--b50);border-radius:6px;padding:5px 10px}
   .summary-card{padding:9px 14px} .summary-card h3{margin:0}
-  .summary-card .sum-tg{margin-left:auto;border:0;background:transparent;color:var(--b600);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:2px 4px}
+  .summary-card h3.sum-h{cursor:pointer;user-select:none}
+  .summary-card .sum-tg{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:8px;border:1px solid var(--b200);border-radius:6px;background:var(--b50);color:var(--b800);font-size:11px;line-height:1;cursor:pointer;padding:0;flex:none}
+  .summary-card h3.sum-h:hover .sum-tg{background:var(--b100)}
   .summary-card.collapsed ul{display:none} .summary-card ul{margin-top:6px}
   body.pdf-capture .summary-card.collapsed ul{display:block} body.pdf-capture .sum-tg{display:none}
   .chip{font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px}
@@ -379,7 +381,7 @@
   table.act .car{display:inline-block;width:14px;color:var(--b600);font-size:10px}
   table.act th.mo,table.act td.mo{text-align:center;min-width:62px}
   table.act td.mo span{display:inline-block;min-width:44px;padding:2px 6px;border-radius:6px;font-size:12px;background:var(--green-soft);color:var(--green)}
-  table.act td.mo span.z{background:#fde4e4;color:#a32626} table.act td.mo span.p{background:#fdf1d6;color:#8a5800}
+  table.act td.mo span.z,table.act td.mo span.p{background:#f1f4f8;color:#8a97ab}
   table.act th small{display:block;font-weight:400;color:var(--muted);font-size:10.5px}
   table.act .lvl{font-size:10.5px;color:var(--muted);font-weight:400;margin-left:4px}
   .ins-filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
@@ -419,6 +421,10 @@
   .team-filters .seg button.on{background:var(--b900);color:#fff}
   .team-period{font-size:13px;font-weight:600;color:var(--b900);margin:12px 2px 8px}
   .team-note{font-size:12.5px;color:var(--muted);margin:8px 2px}
+  .load-p{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--b700);margin:8px 2px}
+  .load-p .lb{flex:0 0 220px;height:6px;border-radius:3px;background:var(--b100);overflow:hidden}
+  .load-p .lb i{display:block;height:100%;background:var(--b600);border-radius:3px;transition:width .3s}
+  .load-p b{min-width:36px;font-weight:600}
   .team-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
   .tcard{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   .tcard .k{font-size:11.5px;color:var(--muted)} .tcard .v{font-size:20px;font-weight:600;color:var(--b900);margin-top:2px} .tcard .s{font-size:11.5px;color:var(--muted);margin-top:2px}
@@ -719,7 +725,7 @@
   </div>
   <div class="team-note" id="actNote" hidden></div>
   <div class="table-wrap"><table class="team act" id="actTable"></table></div>
-  <p class="ins-note">Click a cluster to see its branches, a branch to see its RMs, an RM to see their partners. Month columns show plans | actuals saved that month; red = nothing entered. RMs active = RMs with at least one entry in the period.</p>
+  <p class="ins-note">Click a cluster to see its branches, a branch to see its RMs, an RM to see their partners. Month columns show plans | actuals saved that month. RMs active = RMs with at least one entry in the period.</p>
 </div>
 
 <div id="insightsView" class="ins" hidden>
@@ -2211,8 +2217,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const box = $('insSummary'), ul = box.querySelector('ul'), h3 = box.querySelector('h3');
     box.classList.toggle('collapsed', !sumOpen);
     if (!ul || !h3 || !ul.children.length) return;
-    h3.insertAdjacentHTML('beforeend', `<button type="button" class="sum-tg">${sumOpen ? 'Hide details ▴' : `Details (${ul.children.length}) ▾`}</button>`);
-    h3.querySelector('.sum-tg').onclick = () => { sumOpen = !sumOpen; renderSummary(); };
+    h3.insertAdjacentHTML('afterbegin', `<button type="button" class="sum-tg" aria-expanded="${sumOpen}" title="${sumOpen ? 'Hide details' : 'Show details'}">${sumOpen ? '▼' : '▶'}</button>`);
+    h3.classList.add('sum-h'); h3.onclick = () => { sumOpen = !sumOpen; renderSummary(); };
   }
   function renderSummaryFull(){
     const box = $('insSummary'), m = recordedRows(), miss = monthlyRows().filter(r => r.missing);
@@ -2377,9 +2383,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (DATA.canEdit){ if (!$('sMonth').value) $('sMonth').value = istMonthValue(); prefillSales(); }
     showResults(false);
   }
+  // Load progress: the server sends no size, so % is estimated from how long the last load took (eases to 95%, 100% on arrival)
+  function loadProgress(ids){
+    let est = 6000; try { est = Math.min(60000, Math.max(2000, +localStorage.getItem('teamLoadMs') || 6000)); } catch(e){}
+    const t0 = Date.now(), els = ids.map($).filter(Boolean);
+    const draw = p => els.forEach(el => { el.hidden = false; el.className = 'load-p';
+      el.innerHTML = `<span>Loading your partners…</span><span class="lb"><i style="width:${p}%"></i></span><b>${p}%</b>`; });
+    draw(0);
+    const iv = setInterval(() => draw(Math.min(95, Math.round(95 * (1 - Math.exp(-2.2 * (Date.now() - t0) / est))))), 200);
+    return ok => { clearInterval(iv); if (ok){ draw(100); try { localStorage.setItem('teamLoadMs', String(Date.now() - t0)); } catch(e){} }
+      els.forEach(el => { el.className = 'team-note'; el.textContent = ''; el.hidden = true; }); };
+  }
   async function loadInsights(force){
     if (TEAM && !force){ fillFilters(); applySelection(); return; }
-    $('teamNote').textContent = 'Loading your partners…'; $('teamNote').hidden = false; $('teamNote').className = 'team-note';
+    const done = loadProgress(['teamNote', 'actNote']);
     try{
       let j, legacy = false;
       try { j = await api('team', {}); }
@@ -2387,7 +2404,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!/valid partner email/i.test(e.message)) throw e;
         j = await legacyTeam(); legacy = true;            // older Apps Script: build the list partner by partner
       }
-      TEAM = prepTeam(j);
+      TEAM = prepTeam(j); done(true);
       $('teamNote').hidden = !legacy;
       // Diagnostics: say clearly why some clusters/branches might be missing
       if (!legacy){
@@ -2410,7 +2427,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (TEAM.partners.length === 1) tf.partner = TEAM.partners[0].email;   // only one partner: open it directly
       fillFilters(); applySelection();
     } catch(e){
-      $('insBody').hidden = true;
+      done(false); $('insBody').hidden = true; $('teamNote').hidden = false;
       $('teamNote').textContent = 'Couldn\'t load partners: ' + e.message;
       liveVersion().then(v => { if (v && v < MIN_BACKEND) $('teamNote').textContent += ` (live Apps Script version: ${v}; this page needs ${MIN_BACKEND}. Paste the latest Code.gs and deploy a New version on both deployments.)`; });
     }
@@ -2517,12 +2534,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('actSpan').textContent = span + (act.scope ? ' · ' + act.scope : '');
     // Table
     const pill = p => p == null ? '<span class="dim">—</span>' : `<span class="tag ${band(p)}">${Math.round(p)}%</span>`;
-    const status = n => {
-      if (n.lv === 3) return n.plans + n.acts ? '' : '<span class="chip low">No entries</span>';
-      if (!n.active.size) return '<span class="chip low">Not using</span>';
-      if (n.active.size / n.rms.size < 0.5) return '<span class="chip mid">Low use</span>';
-      return '';
-    };
+    const status = () => '';   // usage flags (Not using / Low use) to be defined later
     const lvName = ['cluster', 'branch', 'RM', 'partner'];
     const row = n => {
       const kids = Object.keys(n.kids).length, open = act.all || act.open.has(n.key), tg = kids ? ' tg' : '';
@@ -2531,7 +2543,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const monCells = months.map(m => { const x = n.mon[m] || { p: 0, a: 0 };
         if (n.lv < 3 && m === cur && !(x.p + x.a)) return '<td class="mo"><span class="p">0 | 0</span></td>';
         return `<td class="mo"><span class="${x.p + x.a ? '' : (m === cur ? 'p' : 'z')}">${x.p} | ${x.a}</span></td>`; }).join('');
-      const rmsCell = n.lv < 2 ? `${n.active.size} <small>of ${n.rms.size}</small>` : n.lv === 2 ? (n.active.size ? 'Yes' : '<b style="color:#a32626">No</b>') : '';
+      const rmsCell = n.lv < 2 ? `${n.active.size} <small>of ${n.rms.size}</small>` : n.lv === 2 ? (n.active.size ? 'Yes' : 'No') : '';
       const badge = `<span class="lvb">${['Cluster', 'Branch', 'RM', 'Partner'][n.lv]}</span>`;
       const ctx = n.lv && n.lv < 3 && n.parent ? `<span class="lvl">in ${esc(n.parent)}</span>` : '';
       let html = `<tr class="lv${n.lv}${tg}${open && kids ? ' open' : ''}" data-k="${esc(n.key)}"><td class="name">${car}${badge}${esc(n.label)}${ctx}${sub} ${status(n)}</td>
@@ -2550,7 +2562,7 @@ ${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
     $('actExpand').textContent = act.all ? 'Collapse all' : 'Expand all';
   }
   async function showActivity(){
-    if (!TEAM){ $('actNote').hidden = false; $('actNote').textContent = 'Loading…'; await loadInsights(); }
+    if (!TEAM) await loadInsights();
     $('actNote').hidden = !!TEAM; if (!TEAM) $('actNote').textContent = 'Couldn\'t load team data.';
     renderActivity();
   }
