@@ -844,7 +844,7 @@
 /* ================== CONFIG ==================
    The Google Sheet link is set in config.js (window.SHEETS_ENDPOINT).
    When this page is served from Apps Script itself, no link is needed. */
-const MIN_BACKEND = '2026.12.07-f';   // Code.gs version this page needs
+const MIN_BACKEND = '2026.12.07-g';   // Code.gs version this page needs
 const SHEETS_ENDPOINT = String(window.SHEETS_ENDPOINT || '').trim();
 /* Authentication hook for later: return a sign-in token (e.g. a Google ID token)
    and the backend can verify it. Returning null means "no login" — today's behaviour. */
@@ -1652,13 +1652,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const unlock = () => document.body.classList.remove('locked');
   const clear = () => { token = null; try { sessionStorage.removeItem(STORE); } catch(_){} };
 
-  async function whoami(t){
+  async function whoami(t, fresh){
     let j;
     if (ON_APPS_SCRIPT){
-      j = await new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || e))).callApi(t ? { action:'whoami', idToken:t } : { action:'whoami' }));
+      j = await new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || e))).callApi(t ? { action:'whoami', idToken:t, fresh: !!fresh } : { action:'whoami', fresh: !!fresh }));
     } else {
       if (!SHEETS_ENDPOINT) throw new Error('The sheet link isn\'t set in config.js.');
-      let r; try { r = await fetch(SHEETS_ENDPOINT, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify({ action:'whoami', idToken:t }) }); }
+      let r; try { r = await fetch(SHEETS_ENDPOINT, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify({ action:'whoami', idToken:t, fresh: !!fresh }) }); }
       catch(_) { throw new Error('Couldn\'t reach the Google Sheet. Check your connection and try again.'); }
       const txt = await r.text();
       try { j = JSON.parse(txt); } catch(_) { throw new Error('The Apps Script link returned a Google page instead of data. Set its access to "Anyone" and deploy a New version.'); }
@@ -1674,7 +1674,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!exp || exp < Date.now() + 30000){ clear(); if (!silent) lock('Your sign-in has expired. Please sign in again.', true); return false; }
     if (!silent && !document.body.classList.contains('signing')) setMsg('Checking your access…');
     try{
-      const j = await whoami(t);
+      if (!silent) try { sessionStorage.removeItem('teamCache'); } catch(_){}   // new sign-in: don't reuse saved partner data
+      const j = await whoami(t, !silent);
       token = t; try { sessionStorage.setItem(STORE, t); } catch(_){}
       window.APP_USER = j; applyUser(j); unlock(); setMsg('');
       clearTimeout(refreshT);
@@ -1744,7 +1745,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('gsiBtn').hidden = true; $('signOut').hidden = true;
     lock('Checking your access…');
     try{
-      const j = await whoami(undefined);
+      const j = await whoami(undefined, true);
       window.APP_USER = j; applyUser(j); unlock(); setMsg('');
       document.dispatchEvent(new CustomEvent('app:login', { detail: j }));
     } catch(e){ lock(e.message, true); }
@@ -2401,6 +2402,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // so Insights opens instantly and refreshes quietly in the background.
   const TCACHE = 'teamCache';
   let teamReq = null, teamPre = null;
+  const cacheWho = () => { const u = window.APP_USER || {}; return [me(), (u.user && u.user.title) || '', !!u.isAdmin].join('|'); };
   function fetchTeam(){
     if (teamReq) return teamReq;
     teamReq = (async () => {
@@ -2410,14 +2412,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!/valid partner email/i.test(e.message)) throw e;
         j = await legacyTeam(); legacy = true;            // older Apps Script: build the list partner by partner
       }
-      if (!legacy) try { sessionStorage.setItem(TCACHE, JSON.stringify({ who: me(), t: Date.now(), j })); } catch(e){}
+      if (!legacy) try { sessionStorage.setItem(TCACHE, JSON.stringify({ who: cacheWho(), t: Date.now(), j })); } catch(e){}
       return { j, legacy };
     })().finally(() => { teamReq = null; });
     return teamReq;
   }
   function cachedTeam(){
     try { const c = JSON.parse(sessionStorage.getItem(TCACHE) || 'null');
-      if (c && c.who === me() && Date.now() - c.t < 12 * 3600e3) return { j: c.j, legacy: false, cached: true }; } catch(e){}
+      if (c && c.who === cacheWho() && Date.now() - c.t < 12 * 3600e3) return { j: c.j, legacy: false, cached: true }; } catch(e){}
     return null;
   }
   function dropTeamCache(){ teamPre = null; try { sessionStorage.removeItem(TCACHE); } catch(e){} }
