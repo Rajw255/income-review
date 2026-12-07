@@ -501,7 +501,7 @@
     <div class="panel">
       <div class="panel-title"><span>Partner details</span></div>
       <div class="field stack"><label for="partnerEmail">Partner email <span class="req">*</span></label><div class="inbox text"><input id="partnerEmail" type="email" maxlength="120" autocomplete="email" placeholder="name@example.com"></div></div>
-      <div class="field stack"><label for="rmEmail">RM email <small style="color:var(--muted)">(you)</small></label><div class="inbox text"><input id="rmEmail" type="email" maxlength="120" placeholder="rm@example.com"></div></div>
+      <div class="field stack"><label for="rmEmail">RM email <small style="color:var(--muted)" id="rmHint">(you)</small></label><div class="inbox text"><input id="rmEmail" type="email" maxlength="120" placeholder="rm@example.com"><select id="rmPick" hidden style="width:100%;border:0;background:transparent;font:inherit;color:inherit;padding:0"></select></div></div>
       <div class="field stack"><label for="targetMonth">Target month</label><div class="inbox text lg"><input id="targetMonth" type="month"></div></div>
     </div>
 
@@ -790,7 +790,7 @@
 /* ================== CONFIG ==================
    The Google Sheet link is set in config.js (window.SHEETS_ENDPOINT).
    When this page is served from Apps Script itself, no link is needed. */
-const MIN_BACKEND = '2026.12.07-b';   // Code.gs version this page needs
+const MIN_BACKEND = '2026.12.07-c';   // Code.gs version this page needs
 const SHEETS_ENDPOINT = String(window.SHEETS_ENDPOINT || '').trim();
 /* Authentication hook for later: return a sign-in token (e.g. a Google ID token)
    and the backend can verify it. Returning null means "no login" — today's behaviour. */
@@ -923,7 +923,8 @@ function syncMode(){
   $('modeHint').textContent = MODE_HINT[m];
 }
 function readPartner(){
-  return { partnerEmail: $('partnerEmail').value.trim().toLowerCase(), rmEmail: $('rmEmail').value.trim().toLowerCase(), targetMonth: $('targetMonth').value };
+  const rm = !$('rmPick').hidden ? $('rmPick').value : $('rmEmail').value;
+  return { partnerEmail: $('partnerEmail').value.trim().toLowerCase(), rmEmail: rm.trim().toLowerCase(), targetMonth: $('targetMonth').value };
 }
 
 /* ---------- projection engine: same month-by-month logic as the Excel workbooks ---------- */
@@ -1198,7 +1199,7 @@ function validate(){
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
   const setBad = (id, bad) => { $(id).closest('.field').classList.toggle('invalid', bad); if (bad && !firstBad) firstBad = $(id); };
   setBad('partnerEmail', !emailOk($('partnerEmail').value));
-  setBad('rmEmail', !emailOk($('rmEmail').value));
+  setBad('rmEmail', !emailOk(!$('rmPick').hidden ? $('rmPick').value : $('rmEmail').value));
   setBad('targetMonth', !$('targetMonth').value);
   if (firstBad){
     firstBad.scrollIntoView({ behavior:'smooth', block:'center' }); firstBad.focus({ preventScroll:true });
@@ -1632,6 +1633,14 @@ document.addEventListener('DOMContentLoaded', () => {
     $('userRole').textContent = j.isAdmin ? 'Admin · sees all partners' : [u.title, j.ownPartners ? '' : 'view only'].filter(Boolean).join(' · ');
     $('userChip').hidden = false;
     ['rmEmail', 'sRm'].forEach(id => { const el = $(id); if (el){ el.value = u.email; el.readOnly = true; el.title = 'Signed in as ' + u.email; } });
+    // Managers (BM / CH / Admin): pick the RM this plan is for
+    const team = (window.APP_USER && APP_USER.team) || [];
+    if (team.length){
+      const pick = $('rmPick');
+      pick.innerHTML = `<option value="${esc(u.email)}">Myself (${esc(u.email)})</option>` + team.map(t => `<option value="${esc(t.email)}">${esc(t.name)} · ${esc(t.email)}</option>`).join('');
+      pick.hidden = false; $('rmEmail').hidden = true; $('rmHint').textContent = '(choose RM)';
+      pick.onchange = () => { $('rmEmail').value = pick.value; };
+    }
     if (typeof scheduleRender === 'function') scheduleRender();
   }
   window.__onAuthError = msg => { clear(); lock(msg || 'Please sign in again.', true); renderButton(); };
