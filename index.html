@@ -377,6 +377,7 @@
   table.act tr.lv3 td{background:#fbfcfe} table.act tr.lv3 td.name{padding-left:68px;font-weight:400;color:var(--b700);box-shadow:inset 4px 0 0 var(--b700),inset 26px 0 0 #fbfcfe,inset 29px 0 0 var(--b400),inset 48px 0 0 #fbfcfe,inset 51px 0 0 var(--b200)}
   table.act .lvb{display:inline-block;font-size:9.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:1px 5px;border-radius:4px;margin-right:6px;background:var(--b100);color:var(--b700);vertical-align:1px}
   table.act tr.lv0 .lvb{background:var(--b900);color:#fff} table.act tr.lv1 .lvb{background:var(--b600);color:#fff} table.act tr.lv2 .lvb{background:var(--b200);color:var(--b900)}
+  table.act tr.idle td{background:#fdf0f0} table.act tr.idle td.name{color:#a32626}
   table.act tr.tg{cursor:pointer} table.act tr.tg:hover td{background:#eef3fb}
   table.act .car{display:inline-block;width:14px;color:var(--b600);font-size:10px}
   table.act th.mo,table.act td.mo{text-align:center;min-width:62px}
@@ -843,7 +844,7 @@
 /* ================== CONFIG ==================
    The Google Sheet link is set in config.js (window.SHEETS_ENDPOINT).
    When this page is served from Apps Script itself, no link is needed. */
-const MIN_BACKEND = '2026.12.07-e';   // Code.gs version this page needs
+const MIN_BACKEND = '2026.12.07-f';   // Code.gs version this page needs
 const SHEETS_ENDPOINT = String(window.SHEETS_ENDPOINT || '').trim();
 /* Authentication hook for later: return a sign-in token (e.g. a Google ID token)
    and the backend can verify it. Returning null means "no login" — today's behaviour. */
@@ -2499,7 +2500,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (/branch|^bm$/.test(t)) return 'branch';
     return ''; };
   const canSeeActivity = () => !!actRole();
-  const isRmTitleC = t => /(^|[^a-z])(s?rm|relationship manager)([^a-z]|$)/i.test(String(t || '')) && !/head/i.test(String(t || ''));
+  // People tracked in Team activity: RMs, Senior RMs and DBMs (Deputy Branch Managers)
+  const isRmTitleC = t => (/(^|[^a-z])(s?rm|relationship manager|dbm)([^a-z]|$)/i.test(String(t || '')) || /deputy branch/i.test(String(t || ''))) && !/head/i.test(String(t || ''));
   function actMonths(){
     const cur = istMonthValue(), out = [];
     const back = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? (y - 1) + '-12' : y + '-' + String(mo - 1).padStart(2, '0'); };
@@ -2566,7 +2568,8 @@ document.addEventListener('DOMContentLoaded', () => {
     $('actSpan').textContent = span + (act.scope ? ' · ' + act.scope : '');
     // Table
     const pill = p => p == null ? '<span class="dim">—</span>' : `<span class="tag ${band(p)}">${Math.round(p)}%</span>`;
-    const status = () => '';   // usage flags (Not using / Low use) to be defined later
+    // Branch / cluster where no RM saved a plan or an actual in the period (Low use: to be defined later)
+    const status = n => n.lv < 2 && !n.active.size ? '<span class="chip low">Not using</span>' : '';
     const lvName = ['cluster', 'branch', 'RM', 'partner'];
     const row = n => {
       const kids = Object.keys(n.kids).length, open = act.all || act.open.has(n.key), tg = kids ? ' tg' : '';
@@ -2577,7 +2580,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<td class="mo"><span class="${x.p + x.a ? '' : (m === cur ? 'p' : 'z')}">${x.p} | ${x.a}</span></td>`; }).join('');
       const rmsCell = n.lv < 2 ? `${n.active.size} <small>of ${n.rms.size}</small>` : n.lv === 2 ? (n.active.size ? 'Yes' : 'No') : '';
       const ctx = n.lv && n.lv < 3 && n.parent ? `<span class="lvl">in ${esc(n.parent)}</span>` : '';
-      let html = `<tr class="lv${n.lv}${tg}${open && kids ? ' open' : ''}" data-k="${esc(n.key)}"><td class="name">${car}${esc(n.label)}${ctx}${sub} ${status(n)}</td>
+      let html = `<tr class="lv${n.lv}${tg}${open && kids ? ' open' : ''}${n.lv < 2 && !n.active.size ? ' idle' : ''}" data-k="${esc(n.key)}"><td class="name">${car}${esc(n.label)}${ctx}${sub} ${status(n)}</td>
         <td>${rmsCell}</td><td>${n.lv < 3 ? fmtCount(n.partners) : ''}</td>
 ${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
       if (kids && open) html += actSorted(n).map(row).join('');
@@ -2589,7 +2592,13 @@ ${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
     $('actTable').querySelectorAll('tr.tg').forEach(tr => tr.onclick = () => {
       const k = tr.dataset.k;
       if (act.all){ act.all = false; act.open = new Set([...$('actTable').querySelectorAll('tr.tg')].map(x => x.dataset.k)); }
-      act.open.has(k) ? act.open.delete(k) : act.open.add(k); renderActivity(); });
+      if (act.open.has(k)){
+        // collapsing a cluster or branch also closes everything under it
+        const find = n => { if (n.key === k) return n; for (const c of Object.values(n.kids)){ const f = find(c); if (f) return f; } return null; };
+        const drop = n => { act.open.delete(n.key); Object.values(n.kids).forEach(drop); };
+        const n = find(root); if (n) drop(n); else act.open.delete(k);
+      } else act.open.add(k);
+      renderActivity(); });
     $('actExpand').textContent = act.all ? 'Collapse all' : 'Expand all';
   }
   async function showActivity(){
