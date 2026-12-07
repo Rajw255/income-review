@@ -505,15 +505,15 @@
     <div class="login-brand">wealthy.in</div>
     <h1>Partner Business Projection</h1>
     <div class="login-progress" id="loginProgress"><div class="t"><div class="f" id="lpFill"></div></div><div class="l" id="lpText">Signing you in… 0%</div></div>
-    <div class="login-tabs" role="tablist"><button type="button" class="on" data-lt="partner" role="tab">Partner</button><button type="button" data-lt="employee" role="tab">Employee</button></div>
-    <div id="ltPartner">
+    <div class="login-tabs" role="tablist"><button type="button" data-lt="partner" role="tab">Partner</button><button type="button" class="on" data-lt="employee" role="tab">Employee</button></div>
+    <div id="ltPartner" hidden>
       <p>Enter your registered email to view your projection and performance.</p>
       <div class="inbox text lg"><input id="ptEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
       <button type="button" class="btn btn-primary login-go" id="ptGo">View my data</button>
       <div class="login-msg" id="ptMsg"></div>
       <div class="login-foot">View only. Contact your RM to update your projection.</div>
     </div>
-    <div id="ltEmployee" hidden>
+    <div id="ltEmployee">
       <p>Sign in with your official Google account to continue.</p>
       <div id="gsiBtn"></div>
       <div class="login-msg" id="loginMsg"></div>
