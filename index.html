@@ -1235,11 +1235,13 @@ function validate(){
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
   const setBad = (id, bad) => { $(id).closest('.field').classList.toggle('invalid', bad); if (bad && !firstBad) firstBad = $(id); };
   setBad('partnerEmail', !emailOk($('partnerEmail').value));
-  setBad('rmEmail', !emailOk(!$('rmPick').hidden ? $('rmPick').value : $('rmEmail').value));
+  const usePick = !$('rmPick').hidden;
+  setBad('rmEmail', !emailOk(usePick ? $('rmPick').value : $('rmEmail').value));
+  if (usePick && firstBad === $('rmEmail')) firstBad = $('rmPick');
   setBad('targetMonth', !$('targetMonth').value);
   if (firstBad){
     firstBad.scrollIntoView({ behavior:'smooth', block:'center' }); firstBad.focus({ preventScroll:true });
-    toast('Enter valid partner and RM emails and a target month before submitting.', true);
+    toast(firstBad.id === 'rmPick' ? 'Choose RM for this partner before submitting.' : 'Enter valid partner and RM emails and a target month before submitting.', true);
     return false;
   }
   return true;
@@ -1527,6 +1529,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#projView button').forEach(b => b.addEventListener('click', () => {
     projView = b.dataset.v; document.querySelectorAll('#projView button').forEach(x => x.classList.toggle('on', x === b)); render(); }));
   ['partnerEmail', 'rmEmail', 'remarks'].forEach(id => $(id).value = '');
+  if (!$('rmPick').hidden) $('rmPick').value = '';
   $('targetMonth').value = istMonthValue(); $('targetMonth').min = istMonthValue();
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   $('pmsInv').addEventListener('change', () => {
@@ -1673,9 +1676,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const team = (window.APP_USER && APP_USER.team) || [];
     if (team.length){
       const pick = $('rmPick');
-      pick.innerHTML = `<option value="${esc(u.email)}">Myself (${esc(u.email)})</option>` + team.map(t => `<option value="${esc(t.email)}">${esc(t.name)} · ${esc(t.email)}</option>`).join('');
-      pick.hidden = false; $('rmEmail').hidden = true; $('rmHint').textContent = '(choose RM)';
-      pick.onchange = () => { $('rmEmail').value = pick.value; };
+      pick.innerHTML = `<option value="" selected>Choose RM for this partner</option><option value="${esc(u.email)}">Myself (${esc(u.email)})</option>` + team.map(t => `<option value="${esc(t.email)}">${esc(t.name)} · ${esc(t.email)}</option>`).join('');
+      pick.hidden = false; $('rmEmail').hidden = true; $('rmHint').textContent = '(choose RM for this partner)';
+      pick.value = ''; $('rmEmail').value = '';
+      pick.onchange = () => { $('rmEmail').value = pick.value; pick.closest('.field').classList.remove('invalid'); };
     }
     if (typeof scheduleRender === 'function') scheduleRender();
   }
