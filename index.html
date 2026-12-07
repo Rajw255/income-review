@@ -369,8 +369,12 @@
   table.act{min-width:900px} table.act th.l{text-align:left} table.act td small{color:var(--muted)}
   table.act .chip{font-size:10.5px;margin-left:6px}
   table.act td.name{white-space:nowrap}
-  table.act tr.lv0 td{background:#f6f8fc;font-weight:600} table.act tr.lv0 td.name{color:var(--b900)}
-  table.act tr.lv1 td.name{padding-left:28px} table.act tr.lv2 td.name{padding-left:48px} table.act tr.lv3 td.name{padding-left:70px;font-weight:400;color:var(--b700)}
+  table.act tr.lv0 td{background:#e8eef8;font-weight:600;border-top:2px solid var(--b200)} table.act tr.lv0 td.name{color:var(--b900)}
+  table.act tr.lv1 td{background:#f4f7fc} table.act tr.lv1 td.name{padding-left:26px;box-shadow:inset 4px 0 0 var(--b700)}
+  table.act tr.lv2 td.name{padding-left:46px;box-shadow:inset 4px 0 0 var(--b700),inset 26px 0 0 #fff,inset 29px 0 0 var(--b400)}
+  table.act tr.lv3 td{background:#fbfcfe} table.act tr.lv3 td.name{padding-left:68px;font-weight:400;color:var(--b700);box-shadow:inset 4px 0 0 var(--b700),inset 26px 0 0 #fbfcfe,inset 29px 0 0 var(--b400),inset 48px 0 0 #fbfcfe,inset 51px 0 0 var(--b200)}
+  table.act .lvb{display:inline-block;font-size:9.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:1px 5px;border-radius:4px;margin-right:6px;background:var(--b100);color:var(--b700);vertical-align:1px}
+  table.act tr.lv0 .lvb{background:var(--b900);color:#fff} table.act tr.lv1 .lvb{background:var(--b600);color:#fff} table.act tr.lv2 .lvb{background:var(--b200);color:var(--b900)}
   table.act tr.tg{cursor:pointer} table.act tr.tg:hover td{background:#eef3fb}
   table.act .car{display:inline-block;width:14px;color:var(--b600);font-size:10px}
   table.act th.mo,table.act td.mo{text-align:center;min-width:62px}
@@ -708,14 +712,14 @@
     <div><h2>Team activity</h2><div class="sub">Who is using the tool: partner targets set and actuals recorded · <span id="actSpan"></span></div></div>
     <div class="act-ctrl">
       <div class="seg" id="actPeriod"><button type="button" data-p="3m" class="on">Last 3 months</button><button type="button" data-p="6m">Last 6 months</button><button type="button" data-p="fy">FY to date</button></div>
-      <label class="act-sort">Sort by <select id="actSort"><option value="use">Least active first</option><option value="rec">Recording % (low first)</option><option value="partners">Partners (most first)</option><option value="name">Name</option></select></label>
+      <label class="act-sort">Sort by <select id="actSort"><option value="use">Least active first</option><option value="partners">Partners (most first)</option><option value="name">Name</option></select></label>
       <button class="btn btn-plain" id="actExpand" type="button">Expand all</button>
       <button class="btn btn-plain" id="actRefresh" type="button">↻ Refresh</button>
     </div>
   </div>
   <div class="team-note" id="actNote" hidden></div>
   <div class="table-wrap"><table class="team act" id="actTable"></table></div>
-  <p class="ins-note">Click a cluster to see its branches, a branch to see its RMs, an RM to see their partners. Month columns show plans submitted · actuals saved in that month; a red cell means nothing was entered. RMs active = RMs with at least one plan or actual in the period. Recording % = months with actuals saved out of months that have a target (the current month counts once recorded).</p>
+  <p class="ins-note">Click a cluster to see its branches, a branch to see its RMs, an RM to see their partners. Month columns show plans | actuals saved that month; red = nothing entered. RMs active = RMs with at least one entry in the period.</p>
 </div>
 
 <div id="insightsView" class="ins" hidden>
@@ -2438,8 +2442,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ================= TEAM ACTIVITY (Admin / Cluster Head): who is planning and recording ================= */
   const act = { period: '3m', sort: 'use', open: new Set(), all: false };
-  const canSeeActivity = () => { const u = window.APP_USER; if (!u) return false;
-    return !!u.isAdmin || /cluster|(^|\s)(ch|cm)(\s|$)/i.test(String((u.user && u.user.title) || '')); };
+  // Same roles as the backend's roleOf_: cluster-level (Cluster / Area / Zonal / Region heads) and branch-level (BM)
+  const actRole = () => { const u = window.APP_USER; if (!u) return '';
+    if (u.isAdmin) return 'admin';
+    const t = String((u.user && u.user.title) || '').trim().toLowerCase();
+    if (/cluster|area|zonal|zone|region|^(ch|cm|am|zm)$|^rm head$/.test(t)) return 'cluster';
+    if (/branch|^bm$/.test(t)) return 'branch';
+    return ''; };
+  const canSeeActivity = () => !!actRole();
   const isRmTitleC = t => /(^|[^a-z])(s?rm|relationship manager)([^a-z]|$)/i.test(String(t || '')) && !/head/i.test(String(t || ''));
   function actMonths(){
     const cur = istMonthValue(), out = [];
@@ -2464,11 +2474,22 @@ document.addEventListener('DOMContentLoaded', () => {
     return { plans, acts, planned: plans ? 1 : 0, expected, recorded, mon, last: dates[dates.length - 1] || '' };
   }
   function actTree(){
-    const months = actMonths(), root = { kids: {} };
+    const months = actMonths(), root = { kids: {} }, role = actRole(), R = TEAM.roster || [];
+    // BM: only their own branch(es); Cluster / Area head: only their own cluster(s). Others in the data are left out.
+    const self = R.find(r => String(r.email || '').toLowerCase() === me()) || { branches: [], clusters: [] };
+    const lset = a => a.length ? new Set(a.map(x => String(x).trim().toLowerCase())) : null;
+    const allowB = role === 'branch' ? lset(self.branches) : null, allowC = role === 'cluster' ? lset(self.clusters) : null;
+    const pick = (list, allow, none) => allow ? list.find(x => allow.has(String(x).trim().toLowerCase())) : (list[0] || none);
+    const place = (email, brs, cls) => { const b = pick(brs, allowB, NONE_B), c = pick(cls, allowC, NONE_C);
+      return b === undefined || c === undefined ? null : { b, c }; };
+    const rosterOf = e => R.find(r => r.email === e);
+    act.scope = allowB ? self.branches.join(', ') : allowC ? self.clusters.join(', ') : '';
     const node = (par, key, label, lv) => par.kids[key] || (par.kids[key] = { key, label, lv, kids: {}, rms: new Set(), active: new Set(), partners: 0, planned: 0, plans: 0, acts: 0, expected: 0, recorded: 0, last: '', mon: Object.fromEntries(months.map(m => [m, { p: 0, a: 0 }])) });
-    const path = (cl, br, rm, rmName) => { const c = node(root, 'c:' + cl, cl, 0), b = node(c, 'b:' + cl + '|' + br, br, 1), r = node(b, 'r:' + rm, rmName, 2); r.email = rm; return [c, b, r]; };
+    const path = (cl, br, rm, rmName) => { const c = node(root, 'c:' + cl, cl, 0), b = node(c, 'b:' + cl + '|' + br, br, 1), r = node(b, 'r:' + rm, rmName, 2); r.email = rm; b.parent = cl; r.parent = br; return [c, b, r]; };
     TEAM.partners.forEach(p => {
-      const f = actPartner(p, months), chain = path(p.cluster, p.branch, p.rm, p.rmName);
+      const ro = rosterOf(p.rm), at = place(p.rm, ro && ro.branches.length ? ro.branches : [p.branch], ro && ro.clusters.length ? ro.clusters : [p.cluster]);
+      if (!at) return;
+      const f = actPartner(p, months), chain = path(at.c, at.b, p.rm, p.rmName);
       const leaf = node(chain[2], 'p:' + p.email, p.email, 3); Object.assign(leaf, f, { partners: 1 });
       chain.forEach(n => { n.rms.add(p.rm); if (f.plans + f.acts) n.active.add(p.rm);
         ['planned', 'plans', 'acts', 'expected', 'recorded'].forEach(k => n[k] += f[k]); n.partners++;
@@ -2477,7 +2498,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // RMs in the Hierarchy with no partners still show, so non-users are visible
     (TEAM.roster || []).filter(r => isRmTitleC(r.title)).forEach(r => {
       if (TEAM.partners.some(p => p.rm === r.email)) return;
-      path(r.clusters[0] || NONE_C, r.branches[0] || NONE_B, r.email, r.name || r.email).forEach(n => n.rms.add(r.email));
+      const at = place(r.email, r.branches, r.clusters); if (!at) return;
+      path(at.c, at.b, r.email, r.name || r.email).forEach(n => n.rms.add(r.email));
     });
     return { months, root };
   }
@@ -2485,41 +2507,42 @@ document.addEventListener('DOMContentLoaded', () => {
   const actRec = n => n.expected ? n.recorded / n.expected * 100 : null;
   function actSorted(n){
     const k = Object.values(n.kids);
-    const v = { use: x => actUse(x), rec: x => actRec(x) ?? -1, partners: x => -x.partners, name: () => 0 }[act.sort];
+    const v = { use: x => actUse(x), partners: x => -x.partners, name: () => 0 }[act.sort];
     return k.sort((a, b) => (v(a) - v(b)) || String(a.label).localeCompare(String(b.label)));
   }
   function renderActivity(){
     if (!TEAM) return;
     const { months, root } = actTree(), cur = istMonthValue();
     const span = `${monthShort(months[0])} – ${monthShort(months[months.length - 1])}`;
-    $('actSpan').textContent = span;
+    $('actSpan').textContent = span + (act.scope ? ' · ' + act.scope : '');
     // Table
     const pill = p => p == null ? '<span class="dim">—</span>' : `<span class="tag ${band(p)}">${Math.round(p)}%</span>`;
     const status = n => {
       if (n.lv === 3) return n.plans + n.acts ? '' : '<span class="chip low">No entries</span>';
       if (!n.active.size) return '<span class="chip low">Not using</span>';
-      const r = actRec(n); if (n.active.size / n.rms.size < 0.5 || (r != null && r < 75)) return '<span class="chip mid">Low use</span>';
+      if (n.active.size / n.rms.size < 0.5) return '<span class="chip mid">Low use</span>';
       return '';
     };
     const lvName = ['cluster', 'branch', 'RM', 'partner'];
     const row = n => {
       const kids = Object.keys(n.kids).length, open = act.all || act.open.has(n.key), tg = kids ? ' tg' : '';
       const car = kids ? `<span class="car">${open ? '▼' : '▶'}</span>` : '<span class="car"></span>';
-      const sub = kids ? `<span class="lvl">${kids} ${lvName[n.lv + 1]}${kids === 1 ? '' : (n.lv === 0 ? 'es' : 's')}</span>` : '';
+      const sub = kids ? `<span class="lvl">· ${kids} ${lvName[n.lv + 1]}${kids === 1 ? '' : (n.lv === 0 ? 'es' : 's')}</span>` : '';
       const monCells = months.map(m => { const x = n.mon[m] || { p: 0, a: 0 };
-        if (n.lv < 3 && m === cur && !(x.p + x.a)) return '<td class="mo"><span class="p">0 · 0</span></td>';
-        return `<td class="mo"><span class="${x.p + x.a ? '' : (m === cur ? 'p' : 'z')}">${x.p} · ${x.a}</span></td>`; }).join('');
+        if (n.lv < 3 && m === cur && !(x.p + x.a)) return '<td class="mo"><span class="p">0 | 0</span></td>';
+        return `<td class="mo"><span class="${x.p + x.a ? '' : (m === cur ? 'p' : 'z')}">${x.p} | ${x.a}</span></td>`; }).join('');
       const rmsCell = n.lv < 2 ? `${n.active.size} <small>of ${n.rms.size}</small>` : n.lv === 2 ? (n.active.size ? 'Yes' : '<b style="color:#a32626">No</b>') : '';
-      let html = `<tr class="lv${n.lv}${tg}" data-k="${esc(n.key)}"><td class="name">${car}${esc(n.label)}${sub} ${status(n)}</td>
+      const badge = `<span class="lvb">${['Cluster', 'Branch', 'RM', 'Partner'][n.lv]}</span>`;
+      const ctx = n.lv && n.lv < 3 && n.parent ? `<span class="lvl">in ${esc(n.parent)}</span>` : '';
+      let html = `<tr class="lv${n.lv}${tg}${open && kids ? ' open' : ''}" data-k="${esc(n.key)}"><td class="name">${car}${badge}${esc(n.label)}${ctx}${sub} ${status(n)}</td>
         <td>${rmsCell}</td><td>${n.lv < 3 ? fmtCount(n.partners) : ''}</td>
-        <td>${n.lv < 3 ? `${fmtCount(n.planned)}${n.partners ? `<small> (${Math.round(n.planned / n.partners * 100)}%)</small>` : ''}` : (n.planned ? 'Yes' : '—')}</td>
-        <td>${pill(actRec(n))}</td>${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
+${monCells}<td class="dim">${n.last ? esc(fmtEntry(n.last)) : '—'}</td></tr>`;
       if (kids && open) html += actSorted(n).map(row).join('');
       return html;
     };
-    $('actTable').innerHTML = `<thead><tr><th class="l">Cluster › Branch › RM › Partner</th><th>RMs active</th><th>Partners</th><th>Planned</th><th>Recording %</th>
-        ${months.map(m => `<th class="mo">${esc(monthShort(m))}<small>plans · actuals</small></th>`).join('')}<th>Last entry</th></tr></thead>
-      <tbody>${actSorted(root).map(row).join('') || `<tr><td colspan="${6 + months.length}" class="empty">No data yet.</td></tr>`}</tbody>`;
+    $('actTable').innerHTML = `<thead><tr><th class="l">Cluster › Branch › RM › Partner</th><th>RMs active</th><th>Partners</th>
+        ${months.map(m => `<th class="mo">${esc(monthShort(m))}<small>Plans | Actuals</small></th>`).join('')}<th>Last entry</th></tr></thead>
+      <tbody>${actSorted(root).map(row).join('') || `<tr><td colspan="${4 + months.length}" class="empty">No data yet.</td></tr>`}</tbody>`;
     $('actTable').querySelectorAll('tr.tg').forEach(tr => tr.onclick = () => {
       const k = tr.dataset.k;
       if (act.all){ act.all = false; act.open = new Set([...$('actTable').querySelectorAll('tr.tg')].map(x => x.dataset.k)); }
