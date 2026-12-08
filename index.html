@@ -591,10 +591,10 @@
       <div class="field " id="f-lumpCap"><label for="lumpCap">Max lumpsum / month</label><div class="inbox"><span class="pre">₹</span><input id="lumpCap" type="number" min="0" step="10000"></div></div>
     </div>
 
-    <div id="fieldStore" hidden></div>
+    <div id="fieldStore" hidden>
     <p class="hint" id="hintBg">Also applied: SIP and lumpsum amount per new client increase 10% every quarter. This increase slows each year: 10%, 9%, 8.1%… Max SIP ₹10L per client; max lumpsum ₹5 Cr per month.</p>
     <p class="hint" id="hintBgAmt">Also applied: monthly SIP and lumpsum business increase 10% every quarter. This increase slows each year: 10%, 9%, 8.1%…</p>
-    <p class="hint" id="hintStep">Step-up lasts = years each client keeps stepping up their SIP. Blank = every year, 0 = no step-up.</p>
+    </div>
 
     <div class="panel">
       <div class="panel-title"><span>Cross-sell income</span><small>Toggle to add</small></div>
@@ -954,9 +954,9 @@ const MODE_HINT = { client:'Business from clients: new clients × SIP and lumpsu
 const LAYOUT = {
   client: [ ['Book & monthly targets', ['startClients','startAum','newClients','clientCap','sip','sipStep','lump','red','activeYears','hintBg']],
             ['Assumptions', ['trail','cagr']],
-            ['SIP behaviour', ['sipStop','stepYears','hintStep']] ],
+            ['SIP behaviour', ['sipStop','stepYears']] ],
   amount: [ ['Book & monthly targets', ['startAum','sipBook0','newSip','newLump','sipYears','lumpYears','hintBgAmt']],
-            ['SIP behaviour & market', ['sipStep','stepYears','hintStep','sipStop','red','trail','cagr']],
+            ['SIP behaviour & market', ['sipStep','stepYears','sipStop','red','trail','cagr']],
             ['Optional limits', ['sipCap','lumpCap']] ]
 };
 function placeFields(m){
