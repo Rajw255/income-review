@@ -656,7 +656,7 @@
     <div class="kpis">
       <div class="kpi"><div class="k">Target month</div><div class="v" id="gMonth"></div></div>
       <div class="kpi"><div class="k" id="gClientsK">New clients / month</div><div class="v"><span id="gClients"></span><span class="s" id="gClientsSub"></span></div></div>
-      <div class="kpi"><div class="k" id="gSipK">Fresh SIP book / month</div><div class="v" id="gSip"></div></div>
+      <div class="kpi"><div class="k" id="gSipK">AUM by Year 10</div><div class="v" id="gSip"></div></div>
       <div class="kpi"><div class="k">Income by Year 10</div><div class="v"><span id="gY10"></span><span class="s" id="gY10mo"></span></div></div>
     </div>
 
@@ -1058,8 +1058,8 @@ function render(){
   $('gClientsK').textContent = amt ? 'Lumpsum business / month' : 'New clients / month';
   $('gClients').textContent = amt ? inr(p.newLump) : n0(p.newClients);
   $('gClientsSub').textContent = amt ? '' : `${n0(p.newClients*12)}/yr`;
-  $('gSipK').textContent = amt ? 'New SIP business / month' : 'Fresh SIP book / month';
-  $('gSip').textContent = amt ? inr(p.newSip) : inr(p.newClients * p.sip);
+  $('gSipK').textContent = `AUM by Year ${FOCUS_YEAR}`;
+  $('gSip').textContent = inr(f.aum);
   $('thClients').textContent = amt ? 'New SIP added / yr' : 'Clients';
   $('gY10').textContent = inr(f.total) + '/yr';
   $('gY10mo').textContent = inr(f.total/12) + '/mo';
